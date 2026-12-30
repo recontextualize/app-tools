@@ -1,6 +1,6 @@
 """Writes brand's colours as Swift: Brand.swift, a `public enum Brand` of NSColors for the mark's
-colours, the motivations, the states and the themes, with the states and a theme's accent as
-SwiftUI Colors too.
+colours, the apps' own, the motivations, the states and the themes, with the wordmark's, the states
+and a theme's accent as SwiftUI Colors too.
 
     python3 swift_colours.py <brand checkout> <file to write>
 
@@ -37,7 +37,12 @@ def srgb(value):
 
 def swift(of_mark, colours):
     def appkit(name):
-        return f"Brand.{name}" if name in of_mark else APPKIT_COLOURS[name]
+        return f"Brand.{name}" if name in colours["colours"] else APPKIT_COLOURS[name]
+
+    def wordmark_ends(appearance):
+        ends = colours["wordmark"][appearance]
+        return ", ".join(f"Color(nsColor: {f'Brand.{ends[end]}' if ends[end] in of_mark else srgb(ends[end])})"
+                         for end in ("start", "end"))
 
     def theme_colour(value):
         return srgb(value) if HEX_COLOUR.fullmatch(value) else appkit(value)
@@ -65,10 +70,21 @@ def swift(of_mark, colours):
         "import AppKit",
         "import SwiftUI",
         "",
-        "/// The apps' colours. The mark's edge gradient runs from cyan to blue, on an ink tile.",
+        "/// The apps' colours.",
         "public enum Brand {",
+        "  /// The mark's: its tile's, and its lines'.",
     ]
     for name, value in of_mark.items():
+        lines.append(f"  public static let {name} = {srgb(value)}")
+    lines += [
+        "",
+        "  /// The wordmark's gradient, from its first letter to its last, on a light background and a dark one.",
+        "  public enum Wordmark {",
+        *(f"    public static let {appearance} = [{wordmark_ends(appearance)}]" for appearance in APPEARANCES),
+        "  }",
+        "",
+    ]
+    for name, value in colours["colours"].items():
         lines.append(f"  public static let {name} = {srgb(value)}")
     lines += [
         "",
@@ -173,8 +189,7 @@ def swift(of_mark, colours):
 
 
 def main(brand, path):
-    of_mark = mark_colours(mark(brand))
-    body = swift(of_mark, palette(brand, of_mark)).encode()
+    body = swift(mark_colours(mark(brand)), palette(brand)).encode()
     sources = (brand / MARK, brand / PALETTE, HERE / "brand_sources.py", HERE / "swift_colours.py")
     digest = hashlib.sha256(b"".join(source.read_bytes() for source in sources) + body).hexdigest()
     path.write_bytes(

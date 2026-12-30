@@ -18,13 +18,18 @@ import swift_colours
 
 MARK = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <title>Example</title>
-  <defs><linearGradient id="edge"><stop stop-color="#00ffff"/><stop stop-color="#0000ff"/></linearGradient></defs>
   <rect id="tile" width="64" height="64" fill="#111111"/>
-  <path d="M10 20H30V40" fill="none" stroke="url(#edge)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="20" cy="30" r="3" fill="url(#edge)"/>
+  <path d="M10 20H30V40" fill="none" stroke="#cccccc" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M12 30H20" fill="none" stroke="#cccccc" stroke-opacity=".5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
 """
 PALETTE = """
+[colours]
+blue = "#0000ff"
+ink = "#000011"
+[wordmark]
+light = {start = "tile", end = "#777777"}
+dark = {start = "line", end = "#888888"}
 [motivations.linking]
 app = "blue"
 picture = "yellow"
@@ -62,7 +67,9 @@ class Generated(unittest.TestCase):
 
     def test_the_colours_are_the_marks_and_the_palettes(self):
         swift = self.swift().decode()
-        self.assertIn("static let cyan = NSColor(srgbRed: 0x00 / 255, green: 0xff / 255, blue: 0xff / 255, alpha: 1)", swift)
+        self.assertIn("static let line = NSColor(srgbRed: 0xcc / 255, green: 0xcc / 255, blue: 0xcc / 255, alpha: 1)", swift)
+        self.assertIn("static let blue = NSColor(srgbRed: 0x00 / 255, green: 0x00 / 255, blue: 0xff / 255, alpha: 1)", swift)
+        self.assertIn("static let dark = [Color(nsColor: Brand.line), Color(nsColor: NSColor(srgbRed: 0x88 / 255,", swift)
         self.assertIn("static let linking = MotivationColor(app: Brand.blue, picture: NSColor.systemYellow)", swift)
         self.assertIn("NSColor(srgbRed: 0xab / 255, green: 0xcd / 255, blue: 0xef / 255, alpha: 1) : Brand.blue", swift)
 
@@ -77,21 +84,27 @@ class Generated(unittest.TestCase):
         self.assertIn("[status] error must be one of", self.refusal(palette=PALETTE.replace('error = "red"', 'error = "pink"')))
         self.assertIn("leaves text to the platform in every appearance or in none",
                       self.refusal(palette=PALETTE.replace('text = "platform"', 'text = "white"', 1)))
+        self.assertIn("which is the mark's or the platform's", self.refusal(palette=PALETTE.replace("ink = ", "tile = ", 1)))
+        self.assertIn("[wordmark] dark start, when not tile or line, must be a #rrggbb colour, not 'blue'",
+                      self.refusal(palette=PALETTE.replace('start = "line"', 'start = "blue"')))
 
     def test_a_mark_without_its_colours_is_refused(self):
-        self.assertIn('no <rect id="tile">', self.refusal(mark=MARK.replace('id="tile"', 'id="other"')))
+        self.assertIn('no <rect id="tile">', self.refusal(mark=MARK.replace(' id="tile"', "")))
+        self.assertIn("must have the same stroke, not #cccccc and #dddddd", self.refusal(mark=MARK.replace("#cccccc", "#dddddd", 1)))
 
-    def test_the_mark_alone_is_black_and_just_fits_its_square(self):
+    def test_the_mark_alone_is_black_as_dim_as_it_was_and_just_fits_its_square(self):
         alone = artwork.mark_alone(brand_sources.mark(self.brand))
-        # The line reaches from 8 to 32 across and from 18 to 42 down, its width included.
+        # The longer line reaches from 8 to 32 across and from 18 to 42 down, its width included.
         self.assertEqual(alone.get("viewBox"), "8 18 24 24")
-        title, line, circle = alone
-        self.assertEqual((title.text, line.get("stroke"), circle.get("fill")), ("Example", "#000000", "#000000"))
+        title, line, dimmed = alone
+        self.assertEqual((title.text, line.get("stroke"), dimmed.get("stroke")), ("Example", "#000000", "#000000"))
+        self.assertEqual((line.get("stroke-opacity"), dimmed.get("stroke-opacity")), (None, ".5"))
 
     def test_a_mark_that_draws_another_way_is_refused(self):
         self.say(MARK.replace("M10 20H30V40", "M10 20C30 20 30 40 30 40"), PALETTE)
         with self.assertRaisesRegex(SystemExit, "may use M, L, H and V only, not C"):
             artwork.mark_alone(brand_sources.mark(self.brand))
+        self.assertIn("draws with <path> only, not <circle>", self.refusal(mark=MARK.replace("</svg>", '<circle r="3"/></svg>')))
 
 
 if __name__ == "__main__":

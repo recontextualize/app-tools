@@ -21,17 +21,16 @@ import xml.etree.ElementTree as ET
 import zlib
 from xml.sax.saxutils import escape
 
-from brand_sources import HEX_COLOUR, LOWERCASE_NAME, MARK, SVG, mark, mark_colours, palette
+from brand_sources import HEX_COLOUR, LOWERCASE_NAME, MARK, SVG, SVG_COLOURS, drawn, mark, mark_colours, palette
 
 INSTALLER = "src/installer-background.svg"
 APPS = "src/apps.toml"
 
 PATH_TOKEN = re.compile(r"[A-Za-z]|-?(?:\d+\.?\d*|\.\d+)")
 
-# What each element of the mark's drawing may say: a line drawn with round ends and corners, so
-# that it reaches half its width past its points and no further, or a filled circle.
+# What each of the mark's paths says: a line drawn with round ends and corners, so that it reaches
+# half its width past its points and no further.
 LINE_ATTRIBUTES = {"d", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin"}
-CIRCLE_ATTRIBUTES = {"cx", "cy", "r", "fill"}
 
 APP_ICON_SIZE = 1024
 # Apple's macOS icon grid: the tile is 824 of the 1024 canvas, centred.
@@ -48,8 +47,6 @@ ICNS_PNG_SLOTS = (
 # The colour types cairo writes a PNG in, RGB and RGBA, and each one's bytes to the pixel.
 PNG_PIXEL_BYTES = {2: 3, 6: 4}
 
-# White and black as SVG states them: with the mark's colours, those the installer background names.
-SVG_COLOURS = {"white": "#ffffff", "black": "#000000"}
 # Each weight a text may ask for, and the name a font gives its instance of that weight.
 WEIGHT_STYLES = {
     "100": "Thin", "200": "ExtraLight", "300": "Light", "400": "Regular", "500": "Medium",
@@ -103,42 +100,25 @@ def strokes(d):
     return found
 
 
-def drawn(root):
-    """The elements that draw what is on the mark's tile."""
-    return [element for element in root
-            if element.tag not in (f"{{{SVG}}}title", f"{{{SVG}}}defs") and element.get("id") != "tile"]
+def lines(root):
+    """The mark's lines, each with the strokes it runs through and its width."""
+    found = []
+    for path in drawn(root):
+        if set(path.attrib) - {"stroke-opacity"} != LINE_ATTRIBUTES or path.get("fill") != "none" \
+                or path.get("stroke-linecap") != "round" or path.get("stroke-linejoin") != "round":
+            raise SystemExit(
+                f"{MARK}: each <path> has {', '.join(sorted(LINE_ATTRIBUTES))}, and stroke-opacity where it is dimmed,"
+                " with fill none and round ends and corners")
+        found.append((strokes(path.get("d")), number(path.get("stroke-width"), "a <path> stroke-width")))
+    return found
 
 
-def drawing(root):
-    """What the mark draws on its tile: its lines, each with the strokes it runs through and its
-    width, and its circles, each with its centre and radius."""
-    lines, circles = [], []
-    for element in drawn(root):
-        kind = element.tag.removeprefix(f"{{{SVG}}}")
-        if kind == "path":
-            if set(element.attrib) != LINE_ATTRIBUTES or element.get("fill") != "none" \
-                    or element.get("stroke-linecap") != "round" or element.get("stroke-linejoin") != "round":
-                raise SystemExit(
-                    f"{MARK}: each <path> has {', '.join(sorted(LINE_ATTRIBUTES))} only,"
-                    " with fill none and round ends and corners")
-            lines.append((strokes(element.get("d")), number(element.get("stroke-width"), "a <path> stroke-width")))
-        elif kind == "circle":
-            if set(element.attrib) != CIRCLE_ATTRIBUTES or element.get("fill") == "none":
-                raise SystemExit(f"{MARK}: each <circle> has {', '.join(sorted(CIRCLE_ATTRIBUTES))} only, and a fill")
-            circles.append(tuple(number(element.get(name), f"a <circle> {name}") for name in ("cx", "cy", "r")))
-        else:
-            raise SystemExit(f"{MARK}: the mark draws with <path> and <circle> only, not <{kind}>")
-    if not lines and not circles:
-        raise SystemExit(f"{MARK}: the mark draws nothing on its tile")
-    return lines, circles
-
-
-def bounds(lines, circles):
-    """The square, centred on the drawing, that its widest side just fits."""
+def bounds(found):
+    """The square, centred on the lines, that their widest side just fits."""
     edges = [
         (x - width / 2, y - width / 2, x + width / 2, y + width / 2)
-        for line, width in lines for stroke in line for x, y in stroke
-    ] + [(x - r, y - r, x + r, y + r) for x, y, r in circles]
+        for line, width in found for stroke in line for x, y in stroke
+    ]
     left, top = min(edge[0] for edge in edges), min(edge[1] for edge in edges)
     right, bottom = max(edge[2] for edge in edges), max(edge[3] for edge in edges)
     side = max(right - left, bottom - top)
@@ -146,16 +126,15 @@ def bounds(lines, circles):
 
 
 def mark_alone(root):
-    """What the mark draws on its tile, in black, without the tile, on a square that just fits it: for a
-    menu bar, or anything else that gives a picture its own colour."""
-    left, top, side = bounds(*drawing(root))
+    """The mark's lines in black, each as opaque as the mark has it, without the tile, on a square that
+    just fits them: for a menu bar, or anything else that gives a picture its own colour."""
+    left, top, side = bounds(lines(root))
     canvas = ET.Element(f"{{{SVG}}}svg", {
         "viewBox": f"{left:g} {top:g} {side:g} {side:g}", "width": f"{side:g}", "height": f"{side:g}",
     })
     canvas.extend(child for child in root if child.tag == f"{{{SVG}}}title")
-    for element in drawn(root):
-        inked = "stroke" if element.get("fill") == "none" else "fill"
-        ET.SubElement(canvas, element.tag, {**element.attrib, inked: SVG_COLOURS["black"]})
+    for path in drawn(root):
+        ET.SubElement(canvas, path.tag, {**path.attrib, "stroke": SVG_COLOURS["black"]})
     return canvas
 
 
@@ -206,18 +185,18 @@ def font_styles(brand):
     return {(family, style) for _, family, style in listed}
 
 
-def installer_background(brand, of_mark, name, styles):
-    """src/installer-background.svg for the app of this name, and its size: every colour named, and
-    every text in a family and at a weight one of fonts/ has."""
+def installer_background(brand, root, colours, name, styles):
+    """src/installer-background.svg for the app of this name, and its size: every colour named, the
+    mark's lines where it has $mark, and every text in a family and at a weight one of fonts/ has."""
     template = (brand / INSTALLER).read_text()
-    colours = {**of_mark, **SVG_COLOURS}
+    marks_lines = "".join(ET.tostring(path, encoding="unicode") for path in drawn(root))
     named = "$" + ", $".join(colours)
     if HEX_COLOUR.search(template):
         raise SystemExit(f"{INSTALLER}: names each colour, as {named}, never writes one as #rrggbb")
     try:
-        filled = string.Template(template).substitute(colours, app=escape(name))
+        filled = string.Template(template).substitute(colours, app=escape(name), mark=marks_lines)
     except KeyError as error:
-        raise SystemExit(f"{INSTALLER}: ${error.args[0]} is neither $app nor one of {named}") from None
+        raise SystemExit(f"{INSTALLER}: ${error.args[0]} is neither $app, $mark nor one of {named}") from None
     except ValueError as error:
         raise SystemExit(f"{INSTALLER}: {error}") from None
     root = ET.fromstring(filled)
@@ -383,8 +362,10 @@ def write_icns(slots, path):
 
 def main(brand):
     root = mark(brand)
-    of_mark = mark_colours(root)
-    palette(brand, of_mark)  # Draws nothing here: read so that one no app could take is refused.
+    of_mark, of_apps = mark_colours(root), palette(brand)
+    # The colours the installer background may name, the wordmark's those on a dark background, as it is.
+    colours = {**of_mark, **of_apps["colours"], **SVG_COLOURS}
+    colours |= {f"wordmark_{end}": of_mark.get(colour, colour) for end, colour in of_apps["wordmark"]["dark"].items()}
     names = apps(brand)
     styles = font_styles(brand)
     app_icons, menu_bar, installer_backgrounds = (brand / name for name in ("app-icon", "menu-bar", "installer-background"))
@@ -417,7 +398,7 @@ def main(brand):
         )
 
         for key, name in names.items():
-            filled, width, height = installer_background(brand, of_mark, name, styles)
+            filled, width, height = installer_background(brand, root, colours, name, styles)
             background_svg = scratch / f"installer-background-{key}.svg"
             background_svg.write_text(filled)
             images = []
