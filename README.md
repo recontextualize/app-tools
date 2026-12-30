@@ -16,6 +16,8 @@ repository pins it once.
 | `bash app-tools/generate.sh swift-colours <project> <file>` | Writes the colours of the brand pinned at `<project>/brand` as Swift: the mark's, the motivations', the states' and the themes' | An app in Swift |
 | `bash app-tools/developer-id.sh` | Prints the SHA-1 of the keychain's one Developer ID Application identity, and stops where there is none or more than one | An app that signs itself |
 | `bash app-tools/dmg.sh <app> <background> <dmg> unsigned\|signed\|notarized` | Makes the disk image a Mac app is installed from, named after the app, its window laid out over the background; and signs it, or has Apple notarize it and staples the ticket | A Mac app |
+| `sh app-tools/notices.sh < <libraries>` | Prints the licence and notice files of every library it is given, each a line of its name, a tab and its folder, and stops at one that has none | An app, for what it carries |
+| `sh app-tools/go-notices.sh <package>` | Prints those of Go and of every module in a Go program, run in its source with the build's `GOOS` and `GOARCH` | An app that carries a Go program |
 
 ## How generate.sh runs
 
