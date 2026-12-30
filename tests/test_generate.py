@@ -18,7 +18,7 @@ import swift_colours
 
 MARK = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <title>Example</title>
-  <rect id="tile" width="64" height="64" fill="#111111"/>
+  <rect id="tile" width="64" height="64" rx="15" fill="#111111"/>
   <path d="M10 20H30V40" fill="none" stroke="#cccccc" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M12 30H20" fill="none" stroke="#cccccc" stroke-opacity=".5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
@@ -99,6 +99,12 @@ class Generated(unittest.TestCase):
         title, line, dimmed = alone
         self.assertEqual((title.text, line.get("stroke"), dimmed.get("stroke")), ("Example", "#000000", "#000000"))
         self.assertEqual((line.get("stroke-opacity"), dimmed.get("stroke-opacity")), (None, ".5"))
+
+    def test_the_avatar_is_the_mark_with_a_square_tile(self):
+        root = brand_sources.mark(self.brand)
+        rounded, square = brand_sources.tile(root), brand_sources.tile(artwork.avatar(root))
+        self.assertEqual((rounded.get("rx"), square.get("rx"), square.get("fill")), ("15", None, "#111111"))
+        self.assertEqual(len(brand_sources.drawn(artwork.avatar(root))), 2)
 
     def test_a_mark_that_draws_another_way_is_refused(self):
         self.say(MARK.replace("M10 20H30V40", "M10 20C30 20 30 40 30 40"), PALETTE)

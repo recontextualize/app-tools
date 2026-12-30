@@ -1,13 +1,14 @@
-"""Writes every picture made from a brand checkout's src/: the app icons, the mark alone for a menu bar,
-and each app's installer background.
+"""Writes every picture made from a brand checkout's src/: the app icons, the avatar, the mark alone
+for a menu bar, and each app's installer background.
 
     python3 artwork.py <brand checkout>
 
 Run by generate.sh inside its pinned container, which supplies rsvg-convert, and fontconfig seeing
-the checkout's fonts/ and nothing else. It owns app-icon/, menu-bar/ and installer-background/ whole:
-each is emptied and written again, so an output nobody writes any more disappears with them.
+the checkout's fonts/ and nothing else. It owns app-icon/, avatar/, menu-bar/ and
+installer-background/ whole: each is emptied and written again, so an output nobody writes any more disappears with them.
 """
 
+import copy
 import pathlib
 import re
 import shutil
@@ -21,7 +22,7 @@ import xml.etree.ElementTree as ET
 import zlib
 from xml.sax.saxutils import escape
 
-from brand_sources import HEX_COLOUR, LOWERCASE_NAME, MARK, SVG, SVG_COLOURS, drawn, mark, mark_colours, palette
+from brand_sources import HEX_COLOUR, LOWERCASE_NAME, MARK, SVG, SVG_COLOURS, drawn, mark, mark_colours, palette, tile
 
 INSTALLER = "src/installer-background.svg"
 APPS = "src/apps.toml"
@@ -35,6 +36,7 @@ LINE_ATTRIBUTES = {"d", "fill", "stroke", "stroke-width", "stroke-linecap", "str
 APP_ICON_SIZE = 1024
 # Apple's macOS icon grid: the tile is 824 of the 1024 canvas, centred.
 APP_TILE_SIZE = 824
+AVATAR_SIZE = 1024
 APP_ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
 # Each ICNS slot and the pixel size of its image, in the encoding Apple's iconutil gives it: ARGB
 # (icns_argb) for 16 and 32 px at 1x, and a PNG for every other. macOS can draw a PNG of either of those
@@ -140,6 +142,13 @@ def mark_alone(root):
 
 def write_svg(root, path):
     path.write_bytes(ET.tostring(root, encoding="utf-8", xml_declaration=False) + b"\n")
+
+
+def avatar(root):
+    """The mark with its tile filling the square: for a site that rounds a picture's corners itself."""
+    canvas = copy.deepcopy(root)
+    tile(canvas).attrib.pop("rx", None)
+    return canvas
 
 
 def app_icon(root):
@@ -368,8 +377,9 @@ def main(brand):
     colours |= {f"wordmark_{end}": of_mark.get(colour, colour) for end, colour in of_apps["wordmark"]["dark"].items()}
     names = apps(brand)
     styles = font_styles(brand)
-    app_icons, menu_bar, installer_backgrounds = (brand / name for name in ("app-icon", "menu-bar", "installer-background"))
-    for directory in (app_icons, menu_bar, installer_backgrounds):
+    owned = [brand / name for name in ("app-icon", "avatar", "menu-bar", "installer-background")]
+    app_icons, avatars, menu_bar, installer_backgrounds = owned
+    for directory in owned:
         shutil.rmtree(directory, ignore_errors=True)
         directory.mkdir()
 
@@ -396,6 +406,10 @@ def main(brand):
             + [(kind, png(app_svg, size)) for kind, size in ICNS_PNG_SLOTS],
             app_icons / "icon.icns",
         )
+
+        avatar_svg = scratch / "avatar.svg"
+        write_svg(avatar(root), avatar_svg)
+        (avatars / "avatar.png").write_bytes(png(avatar_svg, AVATAR_SIZE))
 
         for key, name in names.items():
             filled, width, height = installer_background(brand, root, colours, name, styles)

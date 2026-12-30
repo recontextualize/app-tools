@@ -12,7 +12,7 @@ repository pins it once.
 
 | Command | What it does | Who runs it |
 |---|---|---|
-| `bash app-tools/generate.sh artwork <brand>` | Writes every picture made from a brand checkout's `src/`, into the checkout: the app icons in `app-icon/`, the mark alone in `menu-bar/`, and each app's installer background in `installer-background/` | The brand |
+| `bash app-tools/generate.sh artwork <brand>` | Writes every picture made from a brand checkout's `src/`, into the checkout: the app icons in `app-icon/`, the avatar in `avatar/`, the mark alone in `menu-bar/`, and each app's installer background in `installer-background/` | The brand |
 | `bash app-tools/generate.sh swift-colours <project> <file>` | Writes the colours of the brand pinned at `<project>/brand` as Swift: the mark's, the wordmark's, the apps' own, the motivations', the states' and the themes' | An app in Swift |
 | `bash app-tools/developer-id.sh` | Prints the SHA-1 of the keychain's one Developer ID Application identity, and stops where there is none or more than one | An app that signs itself |
 | `bash app-tools/dmg.sh <app> <background> <dmg> unsigned\|signed\|notarized` | Makes the disk image a Mac app is installed from, named after the app, its window laid out over the background; and signs it, or has Apple notarize it and staples the ticket | A Mac app |
